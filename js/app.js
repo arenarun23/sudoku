@@ -21,8 +21,10 @@
   // ================= 저장소 =================
   const NS = 'aiedu.sudoku.v1';
   const mem = {};
+  const unsaved = new Set();       // 기기에 저장하지 못해 메모리에만 있는 항목(기기에 남은 예전 값보다 새것)
   let storageOK = true;
   function load(k, def) {
+    if (unsaved.has(k)) return JSON.parse(mem[k]);
     try {
       const v = localStorage.getItem(k);
       if (v != null) return JSON.parse(v);
@@ -32,11 +34,11 @@
   function store(k, v) {
     const s = JSON.stringify(v);
     mem[k] = s;
-    try { localStorage.setItem(k, s); } catch (e) { storageOK = false; }
-  }
-  function remove(k) {
-    delete mem[k];
-    try { localStorage.removeItem(k); } catch (e) { /* 무시 */ }
+    const was = storageOK;
+    try { localStorage.setItem(k, s); storageOK = true; unsaved.delete(k); } catch (e) { storageOK = false; unsaved.add(k); }
+    $('#storageWarn').hidden = storageOK;
+    if (was && !storageOK) toast('⚠️ 기기에 저장할 수 없어요. 저장 공간을 확인해 주세요.');
+    return storageOK;
   }
   const blankData = () => ({
     saves: {}, progress: {},
@@ -64,6 +66,8 @@
     if (!d.saves || typeof d.saves !== 'object') d.saves = {};
     if (!d.progress || typeof d.progress !== 'object') d.progress = {};
     d.settings = Object.assign(blankData().settings, d.settings || {});
+    // 예전 버전에서 "이어하기 100%"로 남은, 이미 다 푼 문제를 정리한다(완성 기록은 progress 에 따로 있다)
+    for (const [k, g] of Object.entries(d.saves)) if (cleared(g.size, g.diff, d) && progressPct(g) === 100) delete d.saves[k];
     S.data = d;
   }
   const persist = () => store(NS + '.p.' + S.profile, S.data);
@@ -122,7 +126,7 @@
 
   // ================= 진행도 / 해금 =================
   const prog = (size, diff) => S.data.progress[keyOf(size, diff)];
-  const cleared = (size, diff) => !!(prog(size, diff) && prog(size, diff).cleared);
+  const cleared = (size, diff, data) => { const p = (data || S.data).progress[keyOf(size, diff)]; return !!(p && p.cleared); };
   function unlocked(size, diff) {
     if (S.data.settings.unlockAll) return true;
     const di = DIFFS.indexOf(diff);
@@ -318,10 +322,10 @@
   // ================= 저장 =================
   function saveGame() {
     const g = S.game;
-    if (!g) return;
+    if (!g || g.done) return storageOK;      // 다 푼 문제는 다시 저장하지 않는다(완성 창이 떠 있을 때 앱을 닫는 경우)
     g.updatedAt = Date.now();
     S.data.saves[g.key] = g;
-    persist();
+    return persist();
   }
   function startTimer() {
     let tick = 0;
@@ -379,6 +383,7 @@
     const peerSet = sel >= 0 ? new Set(geo.peers[sel]) : new Set();
     const h = S.hint;
     const region = h && h.level < 3 ? new Set(h.region) : new Set(h && h.type === 'error' ? h.cells : []);
+    const pattern = new Set(h && h.pattern && h.level >= 2 ? h.pattern : []);     // 후보 지우기 힌트의 근거 칸(노란색, 후보도 보여 줌)
     const flash = S.flash ? new Set(S.flash) : null;
     for (let i = 0; i < N * N; i++) {
       const el = S.cells[i];
@@ -390,13 +395,15 @@
       el.classList.toggle('same', !!selVal && v === selVal && i !== sel);
       el.classList.toggle('wrong', !!wrong && (st.showMistakes || (flash && flash.has(i))));
       el.classList.toggle('hint-region', region.has(i));
+      el.classList.toggle('hint-pattern', pattern.has(i));
       el.classList.toggle('hint-target', !!h && h.level >= 3 && h.type !== 'error' && i === h.cell);
       let html;
       if (v) html = `<span class="v">${sym(v)}</span>`;
       else {
-        const m = g.notes[i] || (st.autoCands ? candidates(i) : 0);
+        const own = pattern.has(i) ? 0 : g.notes[i];
+        const m = own || (st.autoCands || pattern.has(i) ? candidates(i) : 0);
         if (m) {
-          const auto = !g.notes[i];
+          const auto = !own;
           html = `<span class="notes${auto ? ' auto' : ''}">`;
           for (let k = 1; k <= N; k++) html += `<i>${m & (1 << (k - 1)) ? sym(k) : ''}</i>`;
           html += '</span>';
@@ -424,6 +431,7 @@
     panel.querySelector('.hint-steps').hidden = !h;
     if (h) {
       $('#hintText').textContent = h['text' + h.level];
+      panel.scrollTop = 0;
       for (const s of panel.querySelectorAll('[data-l]')) s.classList.toggle('on', +s.dataset.l <= h.level);
       if (h.level < 3) setTool('#btnHint', '💡', '더 보기');
       else if (h.type === 'error') setTool('#btnHint', '🧹', '지우기');
@@ -725,6 +733,7 @@
     saveGame();
     render();
   }
+  let flashT;
   function check() {
     const g = S.game;
     const wrong = [];
@@ -734,7 +743,8 @@
     S.flash = wrong;
     render();
     toast(`틀린 칸이 ${wrong.length}개 있어요`);
-    setTimeout(() => { S.flash = null; render(); }, 2500);
+    clearTimeout(flashT);
+    flashT = setTimeout(() => { if (S.game === g && S.flash === wrong) { S.flash = null; render(); } }, 2500);
     saveGame();
   }
 
@@ -743,6 +753,7 @@
     const g = S.game;
     for (let i = 0; i < g.values.length; i++) if (g.values[i] !== g.solution[i]) return;
     stopTimer();
+    g.done = true;
     const stars = g.hints === 0 ? 3 : g.hints <= 2 ? 2 : 1;
     const p = S.data.progress[g.key] || { cleared: 0, bestTime: null, stars: 0 };
     const newBest = p.bestTime == null || g.elapsed < p.bestTime;
@@ -765,14 +776,15 @@
       `<p class="stars">${starsText(stars)}</p><p>${g.size}×${g.size} ${DIFF_KO[g.diff]} · 걸린 시간 ${fmtTime(g.elapsed)}${newBest ? ' (최고 기록!)' : ''} · 힌트 ${g.hints}번</p>` +
       '<p class="muted">힌트 없이 풀면 별 3개, 힌트 2번 이하면 별 2개예요.</p>', btns);
     S.game = null;
-    if (choice === 'next') launch(nx.size, nx.diff);
-    else if (choice === 'again') launch(g.size, g.diff, true);
+    if (choice === 'next') await launch(nx.size, nx.diff);
+    else if (choice === 'again') await launch(g.size, g.diff, true);
     else show(choice === 'levels' ? 'levels' : 'home');
+    if (!S.game && S.screen === 'game') show('levels');      // "이어할까요?"에서 취소: 끝난 판에 남지 않게
   }
 
   // ================= 이벤트 연결 =================
   function exitGame() {
-    if (S.game) { saveGame(); toast('저장했어요. 다음에 이어서 풀 수 있어요.'); }
+    if (S.game) toast(saveGame() ? '저장했어요. 다음에 이어서 풀 수 있어요.' : '⚠️ 저장하지 못했어요. 창을 닫으면 사라져요.');
     stopTimer();
     S.game = null;
     show('home');
@@ -841,7 +853,7 @@
     $('#btnUndo').onclick = undo;
     $('#btnHint').onclick = hint;
     $('#btnCheck').onclick = check;
-    $('#btnSave').onclick = () => { saveGame(); toast(storageOK ? '저장했어요' : '이 브라우저는 저장할 수 없어요'); };
+    $('#btnSave').onclick = () => toast(saveGame() ? '저장했어요' : '⚠️ 저장하지 못했어요. 저장 공간을 확인해 주세요.');
     $('#exitGame').onclick = exitGame;
     $('#btnRestart').onclick = async () => {
       const ok = await ask('이 문제 처음부터', '지금까지 쓴 숫자와 메모, 시간이 지워지고 같은 문제를 처음부터 풀어요.',
@@ -890,5 +902,4 @@
   buildGuide();
   syncFullBtn();
   if (location.hash === '#guide') { S.data.settings.seenGuide = true; persist(); show('guide'); } else show('home');
-  if (!storageOK) $('#storageWarn').hidden = false;
 })();
