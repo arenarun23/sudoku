@@ -68,6 +68,8 @@
     d.settings = Object.assign(blankData().settings, d.settings || {});
     // 예전 버전에서 "이어하기 100%"로 남은, 이미 다 푼 문제를 정리한다(완성 기록은 progress 에 따로 있다)
     for (const [k, g] of Object.entries(d.saves)) if (cleared(g.size, g.diff, d) && progressPct(g) === 100) delete d.saves[k];
+      else if (!g.touched && !g.hints && !g.checks && g.values.every((v, i) => v === g.givens[i]) && !g.notes.some(Boolean)) delete d.saves[k];   // 열기만 하고 나간 문제
+      else g.touched = true;
     S.data = d;
   }
   const persist = () => store(NS + '.p.' + S.profile, S.data);
@@ -147,6 +149,8 @@
     }
     return null;
   }
+  /* 별: 힌트와 틀린 횟수를 합쳐 0번 3개, 2번까지 2개, 그보다 많으면 1개(찍어서 맞히면 별이 줄게) */
+  const starsOf = (g) => { const n = g.hints + (g.mistakes || 0); return n === 0 ? 3 : n <= 2 ? 2 : 1; };
   const starsText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
   // ================= 처음 화면 =================
@@ -260,13 +264,13 @@
     return {
       key: keyOf(p.size, p.diff), size: p.size, diff: p.diff,
       givens: p.givens, solution: p.solution, values: p.givens.slice(),
-      notes: new Array(n).fill(0), elapsed: 0, hints: 0, checks: 0,
+      notes: new Array(n).fill(0), elapsed: 0, hints: 0, checks: 0, mistakes: 0,
       createdAt: Date.now(), updatedAt: Date.now(),
     };
   }
   function resetGame(g) {
     return Object.assign({}, g, { values: g.givens.slice(), notes: new Array(g.givens.length).fill(0),
-      elapsed: 0, hints: 0, checks: 0, updatedAt: Date.now() });
+      elapsed: 0, hints: 0, checks: 0, mistakes: 0, touched: false, updatedAt: Date.now() });
   }
 
   /* 단계 시작: 저장된 문제가 있으면 이어하기 / 처음부터 / 새 문제 중 고르게 한다 */
@@ -322,7 +326,8 @@
   // ================= 저장 =================
   function saveGame() {
     const g = S.game;
-    if (!g || g.done) return storageOK;      // 다 푼 문제는 다시 저장하지 않는다(완성 창이 떠 있을 때 앱을 닫는 경우)
+    if (!g || !g.touched) return storageOK;  // 열기만 하고 아무것도 안 한 문제는 저장하지 않는다(같은 단계의 예전 저장도 그대로 둔다)
+    if (g.done) return storageOK;      // 다 푼 문제는 다시 저장하지 않는다(완성 창이 떠 있을 때 앱을 닫는 경우)
     g.updatedAt = Date.now();
     S.data.saves[g.key] = g;
     return persist();
@@ -358,7 +363,6 @@
       S.cells.push(el);
     }
     $('#gameTitle').textContent = `${N}×${N} · ${DIFF_KO[g.diff]}`;
-    $('#gameSub').textContent = tier(N);
     const pad = $('#pad');
     pad.innerHTML = '';
     for (let v = 1; v <= N; v++) {
@@ -424,6 +428,8 @@
     $('#btnNotes').classList.toggle('on', S.notesMode);
     $('#timer').textContent = fmtTime(g.elapsed);
     $('#hintCount').textContent = g.hints;
+    $('#missWrap').hidden = !st.showMistakes;            // "틀린 숫자 바로 표시"를 껐으면 횟수로도 알려 주지 않는다
+    $('#missCount').textContent = g.mistakes || 0;
     $('#btnUndo').disabled = !S.undo.length;
     // 안내 말풍선: 힌트가 있으면 힌트, 없으면 지금 할 일을 알려 준다
     const panel = $('#hintPanel');
@@ -442,6 +448,7 @@
       else if (sel < 0) msg = '👆 빈칸을 누르고, 숫자 버튼을 골라요.';
       else if (g.givens[sel]) msg = '처음부터 있던 숫자예요. 빈칸을 골라 주세요.';
       else if (!g.values[sel]) msg = '🔢 이 칸에 들어갈 숫자를 골라요. 막히면 💡 힌트!';
+      else if (st.showMistakes && g.values[sel] !== g.solution[sel]) msg = '앗! 이 숫자는 여기가 아니에요. ⌫ 로 지우고 다시 생각해 봐요.';
       else msg = '다른 숫자로 바꾸려면 숫자를 누르고, 지우려면 ⌫ 를 눌러요.';
       $('#hintText').textContent = msg;
       setTool('#btnHint', '💡', '힌트');
@@ -663,6 +670,7 @@
       g.values[c.i] = c.v; g.notes[c.i] = c.n;
     }
     if (!changed) return;
+    g.touched = true;
     S.undo.push(rec);
     if (S.undo.length > 300) S.undo.shift();
     S.hint = null; S.flash = null;
@@ -679,6 +687,7 @@
       return;
     }
     if (g.values[i] === v) { change([{ i, v: 0, n: g.notes[i] }]); return; }
+    if (v !== g.solution[i]) g.mistakes = (g.mistakes || 0) + 1;      // 되돌리거나 지워도 줄지 않는다
     const list = [{ i, v, n: 0 }];
     // 같은 줄·상자 메모에서 이 숫자를 지워 준다
     const bit = 1 << (v - 1);
@@ -729,6 +738,7 @@
     if (!found) return;
     found.level = 1;
     S.hint = found;
+    g.touched = true;
     g.hints++;
     saveGame();
     render();
@@ -738,6 +748,7 @@
     const g = S.game;
     const wrong = [];
     g.values.forEach((v, i) => { if (v && v !== g.solution[i]) wrong.push(i); });
+    g.touched = true;
     g.checks++;
     if (!wrong.length) { toast('지금까지 틀린 숫자가 없어요! 👍'); saveGame(); return; }
     S.flash = wrong;
@@ -754,7 +765,7 @@
     for (let i = 0; i < g.values.length; i++) if (g.values[i] !== g.solution[i]) return;
     stopTimer();
     g.done = true;
-    const stars = g.hints === 0 ? 3 : g.hints <= 2 ? 2 : 1;
+    const stars = starsOf(g);
     const p = S.data.progress[g.key] || { cleared: 0, bestTime: null, stars: 0 };
     const newBest = p.bestTime == null || g.elapsed < p.bestTime;
     p.cleared++;
@@ -773,8 +784,8 @@
     btns.push({ label: '같은 단계 새 문제', value: 'again', cls: canNext ? '' : 'primary' });
     btns.push({ label: '단계 선택', value: 'levels', cls: 'ghost' });
     const choice = await ask('완성했어요! 🎉',
-      `<p class="stars">${starsText(stars)}</p><p>${g.size}×${g.size} ${DIFF_KO[g.diff]} · 걸린 시간 ${fmtTime(g.elapsed)}${newBest ? ' (최고 기록!)' : ''} · 힌트 ${g.hints}번</p>` +
-      '<p class="muted">힌트 없이 풀면 별 3개, 힌트 2번 이하면 별 2개예요.</p>', btns);
+      `<p class="stars">${starsText(stars)}</p><p>${g.size}×${g.size} ${DIFF_KO[g.diff]} · 걸린 시간 ${fmtTime(g.elapsed)}${newBest ? ' (최고 기록!)' : ''} · 힌트 ${g.hints}번 · 틀림 ${g.mistakes || 0}번</p>` +
+      '<p class="muted">힌트와 틀린 횟수를 합쳐 0번이면 별 3개, 2번까지는 별 2개예요.</p>', btns);
     S.game = null;
     if (choice === 'next') await launch(nx.size, nx.diff);
     else if (choice === 'again') await launch(g.size, g.diff, true);
@@ -784,7 +795,7 @@
 
   // ================= 이벤트 연결 =================
   function exitGame() {
-    if (S.game) toast(saveGame() ? '저장했어요. 다음에 이어서 풀 수 있어요.' : '⚠️ 저장하지 못했어요. 창을 닫으면 사라져요.');
+    if (S.game && S.game.touched) toast(saveGame() ? '저장했어요. 다음에 이어서 풀 수 있어요.' : '⚠️ 저장하지 못했어요. 창을 닫으면 사라져요.');
     stopTimer();
     S.game = null;
     show('home');
@@ -853,18 +864,18 @@
     $('#btnUndo').onclick = undo;
     $('#btnHint').onclick = hint;
     $('#btnCheck').onclick = check;
-    $('#btnSave').onclick = () => toast(saveGame() ? '저장했어요' : '⚠️ 저장하지 못했어요. 저장 공간을 확인해 주세요.');
+    $('#btnSave').onclick = () => { S.game.touched = true; toast(saveGame() ? '저장했어요' : '⚠️ 저장하지 못했어요. 저장 공간을 확인해 주세요.'); };
     $('#exitGame').onclick = exitGame;
     $('#btnRestart').onclick = async () => {
       const ok = await ask('이 문제 처음부터', '지금까지 쓴 숫자와 메모, 시간이 지워지고 같은 문제를 처음부터 풀어요.',
         [{ label: '취소', value: false, cls: 'ghost' }, { label: '처음부터', value: true, cls: 'primary' }]);
-      if (ok) startGame(resetGame(S.game));
+      if (ok) startGame(Object.assign(resetGame(S.game), { touched: true }));     // 지우겠다고 확인했으므로 바로 저장
     };
     $('#btnNew').onclick = async () => {
       const g = S.game;
       const ok = await ask('새 문제', '지금 문제는 버리고 같은 단계의 새 문제를 섞어요.',
         [{ label: '취소', value: false, cls: 'ghost' }, { label: '새 문제', value: true, cls: 'primary' }]);
-      if (ok) launch(g.size, g.diff, true);
+      if (ok) { delete S.data.saves[g.key]; S.game.touched = false; persist(); launch(g.size, g.diff, true); }
     };
 
     document.addEventListener('keydown', (e) => {

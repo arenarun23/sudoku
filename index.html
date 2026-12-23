@@ -96,7 +96,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
         <button type="button" class="ghost icon-btn" id="exitGame" aria-label="저장하고 나가기"><span class="ic">←</span><span class="lbl"> 나가기</span></button>
         <div class="game-title">
           <strong id="gameTitle"></strong>
-          <span class="game-sub"><span id="gameSub"></span><span class="game-stats"> · ⏱ <span id="timer">0:00</span> · 💡 <span id="hintCount">0</span></span></span>
+          <span class="game-sub">⏱ <span id="timer">0:00</span> 💡 <span id="hintCount">0</span><span id="missWrap"> ❌ <span id="missCount">0</span></span></span>
         </div>
         <button type="button" class="ghost icon-btn" id="gameGuide" aria-label="게임 방법 보기"><span class="ic">❓</span><span class="lbl"> 방법</span></button>
         <button type="button" class="ghost icon-btn" id="btnFull" aria-label="전체 화면" hidden><span class="ic">⛶</span></button>
@@ -191,9 +191,9 @@ document.addEventListener('touchstart',function(){},{passive:true});
       <article class="g-card">
         <h3><span class="g-num">6</span>별 모으기와 저장</h3>
         <ul class="g-stars">
-          <li><span class="stars-s">★★★</span> 힌트 없이 풀었어요</li>
-          <li><span class="stars-s">★★☆</span> 힌트 2번까지</li>
-          <li><span class="stars-s">★☆☆</span> 힌트를 더 많이 썼어요</li>
+          <li><span class="stars-s">★★★</span> 힌트도 안 쓰고, 한 번도 안 틀렸어요</li>
+          <li><span class="stars-s">★★☆</span> 힌트와 틀린 것을 합쳐 2번까지</li>
+          <li><span class="stars-s">★☆☆</span> 그보다 많아요. 그래도 끝까지 풀었어요!</li>
         </ul>
         <p>판을 다 풀면 <b>다음 단계</b>가 열려요. 중간에 나가도 <b>자동으로 저장</b>돼요.<br>
           다음에 <b>이어하기</b>를 누르면 멈춘 곳부터 계속할 수 있어요.</p>
