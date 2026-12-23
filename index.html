@@ -75,6 +75,8 @@ document.addEventListener('touchstart',function(){},{passive:true});
         <label><input type="checkbox" id="optUnlock"> 모든 단계 열기 <small>(선생님용)</small></label>
         <label><input type="checkbox" id="optMistakes"> 틀린 숫자 바로 표시</label>
         <label><input type="checkbox" id="optCands"> 후보 숫자 자동 표시</label>
+        <label><input type="checkbox" id="optSound"> 효과음</label>
+        <label><input type="checkbox" id="optMotion"> 축하 애니메이션</label>
         <label id="optFullRow"><input type="checkbox" id="optFull"> 게임할 때 전체 화면 <small>(폰·태블릿)</small></label>
         <button type="button" class="ghost small danger" id="resetProfile">이 학생 기록 지우기</button>
       </div>
@@ -124,6 +126,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
         <button type="button" id="btnSave" class="ghost small">저장</button>
         <button type="button" id="btnRestart" class="ghost small">처음부터</button>
         <button type="button" id="btnNew" class="ghost small">새 문제</button>
+        <button type="button" id="btnSound" class="ghost small" aria-label="효과음 끄기">🔊</button>
       </div>
     </section>
 
@@ -208,6 +211,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="js/engine.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

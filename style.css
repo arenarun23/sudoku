@@ -316,7 +316,19 @@ dialog h2 { margin: 0 0 8px; font-size: 1.6rem; }
 .dlg-body p { margin: 6px 0; }
 .dlg-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
 .dlg-btns button { min-height: 3.2rem; font-size: 1.15rem; }
+@media (orientation: landscape) and (max-height: 500px) {      /* 폰 가로: 완성 창이 스크롤 없이 보이게 버튼을 옆으로 */
+  dialog { padding: 14px 18px; max-width: min(640px, calc(100vw - 32px)); font-size: 1rem; }
+  dialog h2 { font-size: 1.35rem; margin-bottom: 4px; }
+  .dlg-btns { flex-direction: row; flex-wrap: wrap; margin-top: 10px; }
+  .dlg-btns button { flex: 1 1 auto; min-height: 2.8rem; font-size: 1rem; padding: 0.4rem 0.7rem; }
+}
 .stars { font-size: 2.6rem; color: #f2b01e; letter-spacing: 4px; text-align: center; margin: 4px 0 !important; }
+.stars span { display: inline-block; }
+.stars.pop span { animation: starpop 0.45s ease-out both; animation-delay: 0.4s; }      /* 별이 하나씩: app.js 의 별 소리 시간과 짝 */
+.stars.pop span:nth-child(2) { animation-delay: 0.65s; }
+.stars.pop span:nth-child(3) { animation-delay: 0.9s; }
+@keyframes starpop { from { transform: scale(0) rotate(-60deg); } 60% { transform: scale(1.35) rotate(8deg); } to { transform: none; } }
+.confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; pointer-events: none; z-index: 1; }
 
 .loading {
   position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

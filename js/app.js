@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const E = window.SudokuEngine;
+  const Fx = window.SudokuFx;
   const $ = (s) => document.querySelector(s);
   const sym = E.sym;
   const SIZES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
@@ -42,7 +43,7 @@
   }
   const blankData = () => ({
     saves: {}, progress: {},
-    settings: { unlockAll: false, showMistakes: true, autoCands: false, seenGuide: false, fullscreen: true },
+    settings: { unlockAll: false, showMistakes: true, autoCands: false, seenGuide: false, fullscreen: true, sound: true, motion: true },
   });
 
   const S = {
@@ -71,6 +72,14 @@
       else if (!g.touched && !g.hints && !g.checks && g.values.every((v, i) => v === g.givens[i]) && !g.notes.some(Boolean)) delete d.saves[k];   // 열기만 하고 나간 문제
       else g.touched = true;
     S.data = d;
+    syncFx();
+  }
+  /* 효과음·축하 애니메이션 설정을 적용하고 게임 화면의 소리 버튼을 맞춘다 */
+  function syncFx() {
+    Fx.opt.sound = S.data.settings.sound; Fx.opt.motion = S.data.settings.motion;
+    const b = $('#btnSound');
+    b.textContent = Fx.opt.sound ? '🔊' : '🔇';
+    b.setAttribute('aria-label', Fx.opt.sound ? '효과음 끄기' : '효과음 켜기');
   }
   const persist = () => store(NS + '.p.' + S.profile, S.data);
 
@@ -211,6 +220,8 @@
     $('#optMistakes').checked = st.showMistakes;
     $('#optCands').checked = st.autoCands;
     $('#optFull').checked = st.fullscreen;
+    $('#optSound').checked = st.sound;
+    $('#optMotion').checked = st.motion;
     $('#optFullRow').hidden = !fsSupported;
   }
 
@@ -621,10 +632,12 @@
       if (!left) {
         P.done = true; P.sel = -1;
         renderPractice();
+        Fx.play('win'); Fx.wave(P.cells, (k) => (Math.floor(k / 4) + k % 4) * 60);
         practiceMsg('🎉 다 채웠어요! 약속 3가지를 모두 지켰어요. 이제 진짜 문제를 풀어 볼까요?', 'good');
         return;
       }
       renderPractice();
+      Fx.play('good');
       practiceMsg(`딩동댕! ${E.iga(v)} 맞았어요 👏 빈칸이 ${left}개 남았어요.`, 'good');
       return;
     }
@@ -640,6 +653,7 @@
     else if ((bad = hit(box)).length) msg = `앗! 이 굵은 선 상자에 ${E.iga(v)} 벌써 있어요.`;
     else { bad = []; msg = `${v}도 들어갈 것 같지만 정답이 아니에요. 다른 빈칸부터 채우고 다시 생각해 봐요.`; }
     renderPractice(bad);
+    Fx.play('bad');
     practiceMsg(msg, 'warn');
   }
   function openGuide(pending) {
@@ -679,29 +693,51 @@
     checkWin();
   }
 
+  /* 숫자를 넣은 뒤의 소리와 움직임. 줄을 다 채우면 그 줄이 통통 튄다.
+   * "틀린 숫자 바로 표시"를 껐으면 맞고 틀림이 드러나지 않게 겹치는 숫자가 없는지만 본다. */
+  function placed(i) {
+    const g = S.game;
+    if (g.done) return;                  // 완성하면 checkWin 이 축하한다
+    const show = S.data.settings.showMistakes, v = g.values[i];
+    if (show && v !== g.solution[i]) { Fx.play('bad'); Fx.shake(S.cells[i]); return; }
+    const geo = E.geometry(g.size);
+    const full = geo.unitsOf[i].map((ui) => geo.units[ui].cells).filter((cells) => (show
+      ? cells.every((c) => g.values[c] === g.solution[c])
+      : cells.every((c) => g.values[c]) && new Set(cells.map((c) => g.values[c])).size === g.size));
+    if (!full.length) { Fx.play(show ? 'good' : 'tap'); return; }
+    Fx.play('line');
+    const cells = [...new Set(full.flat())], N = g.size;
+    const far = (c) => Math.abs(Math.floor(c / N) - Math.floor(i / N)) + Math.abs(c % N - i % N);      // 넣은 칸에서 퍼져 나가게
+    Fx.wave(cells.map((c) => S.cells[c]), (k) => far(cells[k]) * Math.min(45, 360 / N));
+  }
+
   function input(v) {
     const g = S.game, i = S.sel;
-    if (i < 0 || g.givens[i]) return;
+    if (i < 0 || g.givens[i] || g.done) return;
     if (S.notesMode && !g.values[i]) {
       change([{ i, v: 0, n: g.notes[i] ^ (1 << (v - 1)) }]);
+      Fx.play('note');
       return;
     }
-    if (g.values[i] === v) { change([{ i, v: 0, n: g.notes[i] }]); return; }
+    if (g.values[i] === v) { change([{ i, v: 0, n: g.notes[i] }]); Fx.play('erase'); return; }
     if (v !== g.solution[i]) g.mistakes = (g.mistakes || 0) + 1;      // 되돌리거나 지워도 줄지 않는다
     const list = [{ i, v, n: 0 }];
     // 같은 줄·상자 메모에서 이 숫자를 지워 준다
     const bit = 1 << (v - 1);
     for (const p of E.geometry(g.size).peers[i]) if (g.notes[p] & bit) list.push({ i: p, v: g.values[p], n: g.notes[p] & ~bit });
     change(list);
+    placed(i);
   }
   function erase() {
     const g = S.game, i = S.sel;
-    if (i < 0 || g.givens[i]) return;
+    if (i < 0 || g.givens[i] || g.done) return;
+    if (g.values[i] || g.notes[i]) Fx.play('erase');
     change([{ i, v: 0, n: 0 }]);
   }
   function undo() {
-    const rec = S.undo.pop();
+    const rec = S.game.done ? null : S.undo.pop();
     if (!rec) return;
+    Fx.play('erase');
     const g = S.game;
     for (let k = rec.length - 1; k >= 0; k--) { g.values[rec[k].i] = rec[k].v; g.notes[rec[k].i] = rec[k].n; }
     S.hint = null;
@@ -722,15 +758,16 @@
   function hint() {
     const g = S.game;
     const h = S.hint;
-    if (h && h.level < 3) { h.level++; if (h.type !== 'error') S.sel = h.level >= 3 ? h.cell : S.sel; render(); return; }
+    if (h && h.level < 3) { h.level++; if (h.type !== 'error') S.sel = h.level >= 3 ? h.cell : S.sel; Fx.play('hint'); render(); return; }
     if (h && h.level >= 3) {
-      if (h.type === 'error') change(h.cells.map((i) => ({ i, v: 0, n: 0 })));
+      if (h.type === 'error') { change(h.cells.map((i) => ({ i, v: 0, n: 0 }))); Fx.play('erase'); }
       else {
         S.sel = h.cell;
         const bit = 1 << (h.value - 1);
         const list = [{ i: h.cell, v: h.value, n: 0 }];
         for (const p of E.geometry(g.size).peers[h.cell]) if (g.notes[p] & bit) list.push({ i: p, v: g.values[p], n: g.notes[p] & ~bit });
         change(list);
+        placed(h.cell);
       }
       return;
     }
@@ -739,6 +776,7 @@
     found.level = 1;
     S.hint = found;
     g.touched = true;
+    Fx.play('hint');
     g.hints++;
     saveGame();
     render();
@@ -750,6 +788,7 @@
     g.values.forEach((v, i) => { if (v && v !== g.solution[i]) wrong.push(i); });
     g.touched = true;
     g.checks++;
+    Fx.play(wrong.length ? 'bad' : 'good');
     if (!wrong.length) { toast('지금까지 틀린 숫자가 없어요! 👍'); saveGame(); return; }
     S.flash = wrong;
     render();
@@ -777,15 +816,31 @@
     persist();
     logEvent('finish', g);
     S.cells.forEach((el) => el.classList.add('win'));
+    Fx.play('win');
+    if (Fx.canMove()) {                  // 판이 물결치는 것을 보여 준 다음 완성 창을 띄운다. 그동안은 누르지 못하게
+      const N = g.size, box = $('#game');
+      Fx.wave(S.cells, (k) => (Math.floor(k / N) + k % N) / (2 * N - 2) * 450);
+      box.inert = true;
+      await new Promise((r) => setTimeout(r, 950));
+      box.inert = false;
+    }
     const nx = nextLevel(g.size, g.diff);
     const canNext = nx && unlocked(nx.size, nx.diff);
     const btns = [];
     if (canNext) btns.push({ label: `다음 단계 (${nx.size}×${nx.size} ${DIFF_KO[nx.diff]})`, value: 'next', cls: 'primary' });
     btns.push({ label: '같은 단계 새 문제', value: 'again', cls: canNext ? '' : 'primary' });
     btns.push({ label: '단계 선택', value: 'levels', cls: 'ghost' });
-    const choice = await ask('완성했어요! 🎉',
-      `<p class="stars">${starsText(stars)}</p><p>${g.size}×${g.size} ${DIFF_KO[g.diff]} · 걸린 시간 ${fmtTime(g.elapsed)}${newBest ? ' (최고 기록!)' : ''} · 힌트 ${g.hints}번 · 틀림 ${g.mistakes || 0}번</p>` +
+    const pops = [];
+    const answer = ask(stars === 3 ? '완벽해요! 🎉' : '완성했어요! 🎉',
+      `<p class="stars${Fx.canMove() ? ' pop' : ''}" role="img" aria-label="별 ${stars}개">${[...starsText(stars)].map((s) => `<span>${s}</span>`).join('')}</p><p>${g.size}×${g.size} ${DIFF_KO[g.diff]} · 걸린 시간 ${fmtTime(g.elapsed)}${newBest ? ' (최고 기록!)' : ''} · 힌트 ${g.hints}번 · 틀림 ${g.mistakes || 0}번</p>` +
       '<p class="muted">힌트와 틀린 횟수를 합쳐 0번이면 별 3개, 2번까지는 별 2개예요.</p>', btns);
+    if (Fx.canMove()) {
+      Fx.confetti($('#dlg'), stars);
+      for (let k = 1; k <= stars; k++) pops.push(setTimeout(() => Fx.play('star' + k), 150 + k * 250));      // style.css 의 별 등장 시간과 짝
+    }
+    const choice = await answer;
+    pops.forEach(clearTimeout);
+    Fx.stop();
     S.game = null;
     if (choice === 'next') await launch(nx.size, nx.diff);
     else if (choice === 'again') await launch(g.size, g.diff, true);
@@ -830,6 +885,10 @@
     $('#optMistakes').onchange = (e) => { S.data.settings.showMistakes = e.target.checked; persist(); };
     $('#optCands').onchange = (e) => { S.data.settings.autoCands = e.target.checked; persist(); };
     $('#optFull').onchange = (e) => { S.data.settings.fullscreen = e.target.checked; persist(); };
+    const setSound = (on) => { S.data.settings.sound = on; persist(); syncFx(); Fx.play('good'); };
+    $('#optSound').onchange = (e) => setSound(e.target.checked);
+    $('#btnSound').onclick = () => { setSound(!S.data.settings.sound); toast(S.data.settings.sound ? '효과음을 켰어요' : '효과음을 껐어요'); };
+    $('#optMotion').onchange = (e) => { S.data.settings.motion = e.target.checked; persist(); syncFx(); };
     $('#btnFull').onclick = () => (isFull() ? exitFull() : enterFull());
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { syncFullBtn(); relayout(); });
     window.addEventListener('resize', relayout);
@@ -838,7 +897,7 @@
     $('#resetProfile').onclick = async () => {
       const ok = await ask('기록 지우기', `<b>${escapeHtml(S.profile)}</b> 학생의 진행 기록과 저장된 문제를 모두 지울까요? 되돌릴 수 없어요.`,
         [{ label: '취소', value: false, cls: 'ghost' }, { label: '모두 지우기', value: true, cls: 'danger' }]);
-      if (ok) { S.data = blankData(); persist(); renderHome(); toast('기록을 지웠어요'); }
+      if (ok) { S.data = blankData(); persist(); syncFx(); renderHome(); toast('기록을 지웠어요'); }
     };
     $('#profileSel').onchange = (e) => { if (S.game) exitGame(); selectProfile(e.target.value); renderProfiles(); show('home'); };
     $('#addProfile').onclick = () => {
@@ -879,7 +938,7 @@
     };
 
     document.addEventListener('keydown', (e) => {
-      if (!S.game || $('#game').hidden || $('#dlg').open) return;
+      if (!S.game || S.game.done || $('#game').hidden || $('#dlg').open) return;
       const k = e.key;
       const N = S.game.size;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
