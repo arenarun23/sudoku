@@ -86,7 +86,34 @@ document.addEventListener('touchstart',function(){},{passive:true});
         <label><input type="checkbox" id="optMotion"> 축하 애니메이션</label>
         <label id="optFullRow"><input type="checkbox" id="optFull"> 게임할 때 전체 화면 <small>(폰·태블릿)</small></label>
       </div>
+      <button type="button" class="ghost teacher-open" id="openPrint">🖨️ 문제지 만들기 <small>종이에 인쇄해서 풀기</small></button>
       <button type="button" class="ghost teacher-open" id="openTeacher">🔒 선생님 메뉴 <small>학생 관리 · 단계 열기</small></button>
+    </section>
+
+    <!-- 인쇄용 문제지 -->
+    <section id="print" class="screen" hidden>
+      <div class="print-ui">
+        <div class="screen-head">
+          <button type="button" class="ghost small" data-go="home">← 처음 화면</button>
+          <h2>문제지 만들기</h2>
+        </div>
+        <div class="settings pr-form">
+          <label class="pr-row"><span>크기</span><select id="prSize"></select></label>
+          <div class="pr-row" id="prDiff" role="group" aria-label="난이도"><span>난이도</span><button type="button" class="small" data-v="easy">쉬움</button><button type="button" class="small" data-v="medium">보통</button><button type="button" class="small" data-v="hard">어려움</button></div>
+          <div class="pr-row" id="prTheme" role="group" aria-label="모양"><span>모양</span><button type="button" class="small" data-v="num">숫자</button><button type="button" class="small" data-v="fruit">🍎 과일</button><button type="button" class="small" data-v="animal">🐶 동물</button></div>
+          <div class="pr-row" id="prPer" role="group" aria-label="한 장에 넣을 문제 수"><span>한 장에</span><button type="button" class="small" data-v="1">1개</button><button type="button" class="small" data-v="2">2개</button><button type="button" class="small" data-v="4">4개</button><button type="button" class="small" data-v="6">6개</button></div>
+          <label class="pr-row"><span>문제지</span><select id="prSheets"></select></label>
+          <label id="prCutRow"><input type="checkbox" id="prCut"> 오려 붙일 그림도 넣기 <small>(한쪽 면으로만 인쇄하세요)</small></label>
+          <label><input type="checkbox" id="prAns"> 정답지 넣기</label>
+          <button type="button" class="primary big" id="prMake">문제지 만들기</button>
+        </div>
+        <div class="print-bar" id="printBar" hidden>
+          <button type="button" class="primary" id="prPrint">🖨️ 인쇄하기</button>
+          <span id="printInfo"></span>
+          <small class="muted">인쇄 창에서 "PDF로 저장"을 고르면 파일로 남길 수 있어요.</small>
+        </div>
+      </div>
+      <div id="sheets" class="sheets"></div>
     </section>
 
     <!-- 선생님 메뉴(잠금) -->
@@ -237,6 +264,7 @@ document.addEventListener('touchstart',function(){},{passive:true});
 
   <script src="js/engine.js"></script>
   <script src="js/fx.js"></script>
+  <script src="js/print.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

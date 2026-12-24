@@ -1003,6 +1003,77 @@
     toast('학생을 지웠어요');
   }
 
+  // ================= 인쇄용 문제지 =================
+  const Pr = window.SudokuPrint;
+  const PO = { size: 4, diff: 'easy', theme: 'num', per: 4, sheets: 1, cut: true, answers: true };
+  let printTitle = '';
+  function openPrint() {
+    PO.theme = S.data.settings.theme;
+    $('#prSize').innerHTML = SIZES.map((n) => `<option value="${n}">${n}×${n} (${tier(n)})</option>`).join('');
+    $('#prSheets').innerHTML = Array.from({ length: 10 }, (_, k) => `<option value="${k + 1}">${k + 1}장</option>`).join('');
+    clearSheets();
+    show('print');
+    syncPrint();
+  }
+  function clearSheets() { $('#sheets').innerHTML = ''; $('#printBar').hidden = true; printTitle = ''; }
+  /* 고른 값에 맞춰 선택지를 정리한다: 7×7부터는 그림 없음, 칸이 너무 작아지는 문제 수는 막음 */
+  function syncPrint() {
+    if (PO.size > E.PICTURE_MAX) PO.theme = 'num';
+    if (!Pr.fits(PO.size, PO.per)) PO.per = Pr.PER.filter((n) => Pr.fits(PO.size, n)).pop();
+    $('#prSize').value = PO.size;
+    $('#prSheets').value = PO.sheets;
+    const mark = (sel, key, off) => { for (const b of document.querySelectorAll(sel + ' button')) { b.setAttribute('aria-pressed', String(b.dataset.v === String(PO[key]))); b.disabled = !!off && off(b.dataset.v); } };
+    mark('#prDiff', 'diff');
+    mark('#prTheme', 'theme', (v) => v !== 'num' && PO.size > E.PICTURE_MAX);
+    mark('#prPer', 'per', (v) => !Pr.fits(PO.size, +v));
+    $('#prCutRow').hidden = PO.theme === 'num';
+    $('#prCut').checked = PO.cut;
+    $('#prAns').checked = PO.answers;
+  }
+  async function makeSheets() {
+    if (S.busy) return;
+    S.busy = true;
+    clearSheets();
+    const o = Object.assign({}, PO), total = o.per * o.sheets, list = new Array(total), seen = new Set();
+    const label = $('#loading p'), was = label.textContent;
+    $('#loading').hidden = false;
+    let next = 0, done = 0;
+    const work = async () => {
+      while (next < total) {
+        const k = next++;
+        let p;
+        for (let t = 0; t < 12; t++) {                 // 한 묶음 안에 똑같은 문제가 없게(2×2처럼 가짓수가 적으면 어쩔 수 없다)
+          p = await makePuzzle(o.size, o.diff);
+          if (!seen.has(p.givens.join())) break;
+        }
+        seen.add(p.givens.join());
+        list[k] = p;
+        label.textContent = `문제를 만드는 중… ${++done}/${total}`;
+      }
+    };
+    try {
+      await Promise.all([work(), work(), work()]);
+      if (S.screen !== 'print') return;
+      const code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[E.randInt(32)]).join('');
+      const pages = Pr.build($('#sheets'), Object.assign(o, { diffName: DIFF_KO[o.diff], code }), list);
+      printTitle = `스도쿠 ${o.size}×${o.size} ${DIFF_KO[o.diff]} ${code}`;
+      $('#printInfo').textContent = `A4 ${pages}쪽 · 문제 ${total}개`;
+      $('#printBar').hidden = false;
+      fitSheets();
+      $('#printBar').scrollIntoView({ block: 'start' });
+    } finally {
+      applyTheme();
+      $('#loading').hidden = true; label.textContent = was;
+      S.busy = false;
+    }
+  }
+  function fitSheets() { const w = $('#sheets').clientWidth; if (w) $('#sheets').style.setProperty('--mm', Math.min(w, 700) / 210 + 'px'); }
+  function printSheets() {
+    if (typeof window.print !== 'function') { toast('브라우저 메뉴에서 "인쇄"를 골라 주세요.'); return; }
+    try { if (window.aieduLog) window.aieduLog('use', 'print'); } catch (e) { /* 기록 실패는 무시 */ }
+    window.print();
+  }
+
   // ================= 이벤트 연결 =================
   function exitGame() {
     if (S.game && S.game.touched) toast(saveGame() ? '저장했어요. 다음에 이어서 풀 수 있어요.' : '⚠️ 저장하지 못했어요. 창을 닫으면 사라져요.');
@@ -1054,6 +1125,24 @@
     window.addEventListener('resize', relayout);
     window.addEventListener('orientationchange', relayout);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
+    $('#openPrint').onclick = openPrint;
+    $('#prSize').onchange = (e) => { PO.size = +e.target.value; PO.per = PO.size <= 6 ? 4 : 2; clearSheets(); syncPrint(); };
+    $('#prSheets').onchange = (e) => { PO.sheets = +e.target.value; clearSheets(); };
+    for (const [id, key] of [['#prDiff', 'diff'], ['#prTheme', 'theme'], ['#prPer', 'per']]) $(id).addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      PO[key] = key === 'per' ? +b.dataset.v : b.dataset.v;
+      clearSheets(); syncPrint();
+    });
+    $('#prCut').onchange = (e) => { PO.cut = e.target.checked; clearSheets(); };
+    $('#prAns').onchange = (e) => { PO.answers = e.target.checked; clearSheets(); };
+    $('#prMake').onclick = makeSheets;
+    $('#prPrint').onclick = printSheets;
+    window.addEventListener('resize', () => { if (S.screen === 'print') fitSheets(); });
+    // PDF 로 저장할 때 파일 이름이 되도록 인쇄하는 동안만 문서 제목을 바꾼다
+    const docTitle = document.title;
+    window.addEventListener('beforeprint', () => { if (S.screen === 'print' && printTitle) document.title = printTitle; });
+    window.addEventListener('afterprint', () => { document.title = docTitle; });
     $('#openTeacher').onclick = openTeacher;
     $('#teacherAdd').onclick = addStudent;
     $('#btnPin').onclick = changePin;
