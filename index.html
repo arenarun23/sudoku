@@ -80,13 +80,29 @@ document.addEventListener('touchstart',function(){},{passive:true});
 
       <h2 class="sec-title">설정</h2>
       <div class="settings">
-        <label><input type="checkbox" id="optUnlock"> 모든 단계 열기 <small>(선생님용)</small></label>
         <label><input type="checkbox" id="optMistakes"> 틀린 숫자 바로 표시</label>
         <label><input type="checkbox" id="optCands"> 후보 숫자 자동 표시</label>
         <label><input type="checkbox" id="optSound"> 효과음</label>
         <label><input type="checkbox" id="optMotion"> 축하 애니메이션</label>
         <label id="optFullRow"><input type="checkbox" id="optFull"> 게임할 때 전체 화면 <small>(폰·태블릿)</small></label>
-        <button type="button" class="ghost small danger" id="resetProfile">이 학생 기록 지우기</button>
+      </div>
+      <button type="button" class="ghost teacher-open" id="openTeacher">🔒 선생님 메뉴 <small>학생 관리 · 단계 열기</small></button>
+    </section>
+
+    <!-- 선생님 메뉴(잠금) -->
+    <section id="teacher" class="screen" hidden>
+      <div class="screen-head">
+        <button type="button" class="ghost small" data-go="home">← 처음 화면</button>
+        <h2>선생님 메뉴</h2>
+      </div>
+      <h2 class="sec-title">학생</h2>
+      <div id="studentList" class="student-list"></div>
+      <button type="button" class="ghost" id="teacherAdd">+ 새 학생</button>
+      <h2 class="sec-title">비밀번호</h2>
+      <div class="settings">
+        <span id="pinState"></span>
+        <div class="st-btns"><button type="button" class="ghost small" id="btnPin">비밀번호 정하기</button><button type="button" class="ghost small danger" id="btnPinOff" hidden>비밀번호 없애기</button></div>
+        <small class="muted">아이가 실수로 누르는 것을 막는 잠금이에요. 학생 이름과 기록은 이 기기의 이 브라우저에만 저장돼요.</small>
       </div>
     </section>
 

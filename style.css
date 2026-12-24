@@ -125,6 +125,23 @@ body[data-screen="game"] main { max-width: 1240px; padding-bottom: 16px; }
 @media (max-width: 360px) { .th-icon { font-size: 1.1rem; } }
 .theme-note { margin: 10px 2px 0; font-size: 0.95rem; }
 
+/* ---------- 선생님 메뉴 ---------- */
+.teacher-open { margin-top: 18px; width: 100%; }
+.teacher-open small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+.student-list { display: grid; gap: 12px; margin-bottom: 12px; }
+.student { display: grid; gap: 10px; padding: 14px 18px; background: var(--surface); border: 2px solid var(--line); border-radius: 18px; }
+.st-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.st-main strong { font-size: 1.25rem; overflow-wrap: anywhere; }
+.st-main span { font-size: 0.95rem; }
+.student label { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.student input { width: 28px; height: 28px; accent-color: var(--accent); flex: none; }
+.st-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.dlg-input { width: 100%; margin-top: 12px; min-height: 3rem; padding: 0.4rem 0.8rem; font-size: 1.3rem; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
+.dlg-input.secret { -webkit-text-security: disc; text-align: center; letter-spacing: 0.4em; }
+.dlg-err { margin: 6px 0 0; min-height: 1.5em; color: var(--wrong); font-weight: 700; font-size: 1rem; }
+.dlg-err + .dlg-btns { margin-top: 6px; }
+.quiz { font-size: 1.7rem; font-weight: 800; text-align: center; }
+
 /* ---------- 단계 선택 ---------- */
 .screen > p.muted { font-size: 1.05rem; }
 .tier { margin: 24px 0 10px; font-size: 1.25rem; color: var(--muted); font-family: "Jua", sans-serif; font-weight: 400; }

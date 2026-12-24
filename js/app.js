@@ -41,6 +41,11 @@
     if (was && !storageOK) toast('⚠️ 기기에 저장할 수 없어요. 저장 공간을 확인해 주세요.');
     return storageOK;
   }
+  function remove(k) {
+    delete mem[k]; unsaved.delete(k);
+    try { localStorage.removeItem(k); } catch (e) { /* 무시 */ }
+  }
+  const dataKey = (name) => NS + '.p.' + name;
   const blankData = () => ({
     saves: {}, progress: {},
     settings: { unlockAll: false, showMistakes: true, autoCands: false, seenGuide: false, fullscreen: true, sound: true, motion: true, theme: 'num' },
@@ -59,10 +64,9 @@
     if (!S.profiles.includes(S.profile)) S.profile = S.profiles[0];
     selectProfile(S.profile);
   }
-  function selectProfile(name) {
-    S.profile = name;
-    store(NS + '.current', name);
-    let d = load(NS + '.p.' + name, null);
+  /* 한 학생의 기록을 읽어 빠진 항목을 채운다 */
+  function readData(name) {
+    let d = load(dataKey(name), null);
     if (!d || typeof d !== 'object') d = blankData();
     if (!d.saves || typeof d.saves !== 'object') d.saves = {};
     if (!d.progress || typeof d.progress !== 'object') d.progress = {};
@@ -71,7 +75,12 @@
     for (const [k, g] of Object.entries(d.saves)) if (cleared(g.size, g.diff, d) && progressPct(g) === 100) delete d.saves[k];
       else if (!g.touched && !g.hints && !g.checks && g.values.every((v, i) => v === g.givens[i]) && !g.notes.some(Boolean)) delete d.saves[k];   // 열기만 하고 나간 문제
       else g.touched = true;
-    S.data = d;
+    return d;
+  }
+  function selectProfile(name) {
+    S.profile = name;
+    store(NS + '.current', name);
+    S.data = readData(name);
     syncFx();
   }
   /* 효과음·축하 애니메이션 설정을 적용하고 게임 화면의 소리 버튼을 맞춘다 */
@@ -81,7 +90,7 @@
     b.textContent = Fx.opt.sound ? '🔊' : '🔇';
     b.setAttribute('aria-label', Fx.opt.sound ? '효과음 끄기' : '효과음 켜기');
   }
-  const persist = () => store(NS + '.p.' + S.profile, S.data);
+  const persist = () => store(dataKey(S.profile), S.data);
 
   // ================= 공통 UI =================
   function show(id) {
@@ -91,6 +100,7 @@
     applyTheme();
     if (id === 'home') renderHome();
     if (id === 'levels') renderLevels();
+    if (id === 'teacher') renderTeacher();
     window.scrollTo(0, 0);
   }
   /* 그림 스도쿠: 게임 화면에서만 그림을 쓴다(게임 방법의 연습판은 숫자) */
@@ -108,7 +118,7 @@
     clearTimeout(toastT);
     toastT = setTimeout(() => t.classList.remove('on'), 1800);
   }
-  /* buttons: [{label, value, cls}] → 누른 버튼의 value (ESC는 null) */
+  /* buttons: [{label, value, cls, guard}] → 누른 버튼의 value (ESC는 null). guard() 가 false 면 닫지 않는다 */
   function ask(title, body, buttons) {
     return new Promise((res) => {
       const d = $('#dlg');
@@ -121,7 +131,7 @@
       for (const b of buttons) {
         const el = document.createElement('button');
         el.type = 'button'; el.textContent = b.label; el.className = b.cls || '';
-        el.onclick = () => finish(b.value);
+        el.onclick = () => { if (!b.guard || b.guard()) finish(b.value); };
         box.appendChild(el);
       }
       // 대화상자를 연달아 열 때(완성 → "이어할까요?") 앞 창의 close 이벤트가 늦게 도착해
@@ -131,6 +141,38 @@
       const first = box.querySelector('.primary') || box.firstChild;
       if (first) first.focus();
     });
+  }
+
+  /* 글자를 입력받는 대화상자 → 입력값 | null(취소) | extra.value
+   * opt: {value, ok, digits(숫자만 이만큼), secret, extra: {label, value}, check(v, setBody) → 오류 문장 | ''(통과)} */
+  async function askInput(title, body, opt) {
+    const input = document.createElement('input');
+    const err = document.createElement('p');
+    let value = '';
+    const guard = () => {
+      value = input.value.trim().replace(/\s+/g, ' ');
+      const msg = opt.check(value, (html) => { $('#dlg .dlg-body').innerHTML = html; });
+      err.textContent = msg;
+      if (msg) input.select();
+      return !msg;
+    };
+    const answer = ask(title, body, [{ label: opt.ok || '확인', value: true, cls: 'primary', guard }]
+      .concat(opt.extra ? [{ label: opt.extra.label, value: opt.extra.value }] : [], [{ label: '취소', value: null, cls: 'ghost' }]));
+    input.type = 'text';
+    input.className = 'dlg-input' + (opt.secret ? ' secret' : '');
+    input.value = opt.value || '';
+    input.autocomplete = 'off';
+    input.maxLength = opt.digits || 20;
+    if (opt.digits) input.inputMode = 'numeric';
+    input.setAttribute('aria-label', title);
+    err.className = 'dlg-err';
+    err.setAttribute('role', 'alert');
+    const btns = $('#dlg .dlg-btns');
+    btns.before(input, err);
+    input.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); btns.firstChild.click(); } };
+    input.focus(); input.select();
+    const r = await answer;
+    return r === true ? value : r;
   }
 
   function renderProfiles() {
@@ -224,7 +266,6 @@
     $('#startNext').disabled = !sg;
     $('#guideBadge').hidden = !!S.data.settings.seenGuide;
     const st = S.data.settings;
-    $('#optUnlock').checked = st.unlockAll;
     $('#optMistakes').checked = st.showMistakes;
     $('#optCands').checked = st.autoCands;
     $('#optFull').checked = st.fullscreen;
@@ -857,6 +898,111 @@
     if (!S.game && S.screen === 'game') show('levels');      // "이어할까요?"에서 취소: 끝난 판에 남지 않게
   }
 
+  // ================= 학생 추가 · 선생님 메뉴 =================
+  const nameError = (v, self) => (!v ? '이름을 써 주세요.' : v !== self && S.profiles.includes(v) ? '이미 있는 이름이에요. 다른 이름을 써 주세요.' : '');
+  async function addStudent() {
+    const name = await askInput('새 학생', '학생 이름이나 번호를 써 주세요.', { ok: '추가', check: (v) => nameError(v) });
+    if (!name) return;
+    S.profiles.push(name);
+    store(NS + '.profiles', S.profiles);
+    if (S.screen === 'teacher') { renderProfiles(); renderTeacher(); toast(`${name} 학생을 추가했어요`); return; }
+    selectProfile(name); renderProfiles(); show('home');
+  }
+
+  /* 잠금은 아이가 실수로 누르는 것을 막는 용도다. 기록과 비밀번호가 모두 이 브라우저에 있으므로 보안 장치는 아니다. */
+  const PIN_KEY = NS + '.teacher';
+  const pin = () => { const t = load(PIN_KEY, null); return t && /^\d{4}$/.test(t.pin) ? t.pin : ''; };
+  async function passQuiz(lead) {
+    const two = () => { let n; do n = 13 + E.randInt(37); while (n % 10 === 0); return n; };
+    let a, b;
+    const make = () => { a = two(); b = two(); return `${lead}<p class="quiz">${a} × ${b} = ?</p>`; };
+    return (await askInput('🔒 선생님 확인', make(), { digits: 4, check: (v, setBody) => {
+      if (Number(v) === a * b) return '';
+      if (!v) return '답을 써 주세요.';
+      setBody(make());                   // 찍어서 맞히지 못하게 문제를 바꾼다
+      return '답이 달라요. 새 문제를 풀어 주세요.';
+    } })) !== null;
+  }
+  async function openTeacher() {
+    if (pin()) {
+      const r = await askInput('🔒 선생님 메뉴', '비밀번호 4자리를 눌러 주세요.', { digits: 4, secret: true, extra: { label: '비밀번호를 잊었어요', value: false },
+        check: (v) => (v === pin() ? '' : '비밀번호가 달라요.') });
+      if (r === null) return;
+      if (r === false) {
+        if (!(await passQuiz('이 문제를 풀면 비밀번호를 지우고 들어가요. 학생 기록은 그대로예요.'))) return;
+        remove(PIN_KEY);
+        toast('비밀번호를 지웠어요. 새로 정해 주세요.');
+      }
+    } else if (!(await passQuiz('아이가 실수로 들어오지 않게 막아 두었어요. 계산기를 써도 괜찮아요.'))) return;
+    show('teacher');
+  }
+  async function changePin() {
+    const v = await askInput('비밀번호 정하기', '숫자 4자리를 정해 주세요. 은행이나 휴대폰에서 쓰는 비밀번호는 쓰지 마세요.', { ok: '저장', digits: 4, check: (x) => (/^\d{4}$/.test(x) ? '' : '숫자 4자리로 써 주세요.') });
+    if (!v) return;
+    toast(store(PIN_KEY, { pin: v }) ? '비밀번호를 저장했어요' : '⚠️ 저장하지 못했어요');
+    renderTeacher();
+  }
+  function clearPin() { remove(PIN_KEY); renderTeacher(); toast('비밀번호를 없앴어요'); }
+
+  function renderTeacher() {
+    const has = !!pin();
+    $('#pinState').textContent = has ? '비밀번호로 열도록 되어 있어요.' : '아직 비밀번호가 없어요. 들어올 때마다 곱셈 문제를 풀어야 해요.';
+    $('#btnPin').textContent = has ? '비밀번호 바꾸기' : '비밀번호 정하기';
+    $('#btnPinOff').hidden = !has;
+    const list = $('#studentList');
+    list.innerHTML = '';
+    for (const name of S.profiles) {
+      const d = name === S.profile ? S.data : readData(name);
+      const done = Object.values(d.progress).filter((x) => x && x.cleared);
+      const row = document.createElement('div');
+      row.className = 'student';
+      row.innerHTML = `<div class="st-main"><strong></strong><span class="muted">푼 단계 ${done.length}/${SIZES.length * DIFFS.length} · ★ ${done.reduce((n, x) => n + (x.stars || 0), 0)} · 풀던 문제 ${Object.keys(d.saves).length}</span></div>
+        <label><input type="checkbox"> 모든 단계 열기</label>
+        <div class="st-btns"><button type="button" class="ghost small" data-act="rename">이름 바꾸기</button><button type="button" class="ghost small danger" data-act="reset">기록 지우기</button><button type="button" class="ghost small danger" data-act="del">학생 지우기</button></div>`;
+      row.querySelector('strong').textContent = name;
+      for (const b of row.querySelectorAll('button')) b.setAttribute('aria-label', `${name} ${b.textContent}`);
+      const box = row.querySelector('input');
+      box.checked = d.settings.unlockAll;
+      box.onchange = () => { d.settings.unlockAll = box.checked; store(dataKey(name), d); };
+      row.querySelector('[data-act=rename]').onclick = () => renameStudent(name, d);
+      row.querySelector('[data-act=reset]').onclick = () => resetStudent(name, d);
+      const del = row.querySelector('[data-act=del]');
+      del.disabled = S.profiles.length < 2;          // 적어도 한 명은 있어야 한다
+      del.onclick = () => deleteStudent(name);
+      list.appendChild(row);
+    }
+  }
+  async function renameStudent(name, d) {
+    const to = await askInput('이름 바꾸기', `<b>${escapeHtml(name)}</b> 학생의 새 이름을 써 주세요. 기록은 그대로 옮겨져요.`, { ok: '바꾸기', value: name, check: (v) => nameError(v, name) });
+    if (!to || to === name) return;
+    if (!store(dataKey(to), d)) { remove(dataKey(to)); toast('⚠️ 저장 공간이 모자라 바꾸지 못했어요'); return; }    // 새 이름으로 옮긴 것을 확인한 뒤 예전 것을 지운다
+    S.profiles[S.profiles.indexOf(name)] = to;
+    store(NS + '.profiles', S.profiles);
+    if (S.profile === name) selectProfile(to);
+    remove(dataKey(name));
+    renderProfiles(); renderTeacher();
+    toast('이름을 바꿨어요');
+  }
+  async function resetStudent(name, d) {
+    const ok = await ask('기록 지우기', `<b>${escapeHtml(name)}</b> 학생의 별, 푼 단계, 풀던 문제를 모두 지울까요? 되돌릴 수 없어요. 설정은 그대로예요.`,
+      [{ label: '취소', value: false, cls: 'ghost' }, { label: '기록 지우기', value: true, cls: 'danger' }]);
+    if (!ok) return;
+    d.saves = {}; d.progress = {};
+    store(dataKey(name), d);
+    renderTeacher(); toast('기록을 지웠어요');
+  }
+  async function deleteStudent(name) {
+    const ok = await ask('학생 지우기', `<b>${escapeHtml(name)}</b> 학생과 모든 기록을 지울까요? 되돌릴 수 없어요.`,
+      [{ label: '취소', value: false, cls: 'ghost' }, { label: '학생 지우기', value: true, cls: 'danger' }]);
+    if (!ok || S.profiles.length < 2) return;
+    S.profiles = S.profiles.filter((x) => x !== name);
+    store(NS + '.profiles', S.profiles);
+    remove(dataKey(name));
+    if (S.profile === name) selectProfile(S.profiles[0]);
+    renderProfiles(); renderTeacher();
+    toast('학생을 지웠어요');
+  }
+
   // ================= 이벤트 연결 =================
   function exitGame() {
     if (S.game && S.game.touched) toast(saveGame() ? '저장했어요. 다음에 이어서 풀 수 있어요.' : '⚠️ 저장하지 못했어요. 창을 닫으면 사라져요.');
@@ -890,7 +1036,6 @@
     });
     $('#startFirst').onclick = () => launch(2, 'easy');
     $('#startNext').onclick = () => { const s = suggestedLevel(); if (s) launch(s.size, s.diff); };
-    $('#optUnlock').onchange = (e) => { S.data.settings.unlockAll = e.target.checked; persist(); renderHome(); };
     $('#optMistakes').onchange = (e) => { S.data.settings.showMistakes = e.target.checked; persist(); };
     $('#optCands').onchange = (e) => { S.data.settings.autoCands = e.target.checked; persist(); };
     $('#optFull').onchange = (e) => { S.data.settings.fullscreen = e.target.checked; persist(); };
@@ -909,19 +1054,12 @@
     window.addEventListener('resize', relayout);
     window.addEventListener('orientationchange', relayout);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
-    $('#resetProfile').onclick = async () => {
-      const ok = await ask('기록 지우기', `<b>${escapeHtml(S.profile)}</b> 학생의 진행 기록과 저장된 문제를 모두 지울까요? 되돌릴 수 없어요.`,
-        [{ label: '취소', value: false, cls: 'ghost' }, { label: '모두 지우기', value: true, cls: 'danger' }]);
-      if (ok) { S.data = blankData(); persist(); syncFx(); renderHome(); toast('기록을 지웠어요'); }
-    };
+    $('#openTeacher').onclick = openTeacher;
+    $('#teacherAdd').onclick = addStudent;
+    $('#btnPin').onclick = changePin;
+    $('#btnPinOff').onclick = clearPin;
     $('#profileSel').onchange = (e) => { if (S.game) exitGame(); selectProfile(e.target.value); renderProfiles(); show('home'); };
-    $('#addProfile').onclick = () => {
-      const name = (window.prompt('학생 이름(또는 번호)을 입력하세요') || '').trim().slice(0, 20);
-      if (!name) return;
-      if (!S.profiles.includes(name)) { S.profiles.push(name); store(NS + '.profiles', S.profiles); }
-      if (S.game) exitGame();
-      selectProfile(name); renderProfiles(); show('home');
-    };
+    $('#addProfile').onclick = addStudent;
 
     $('#board').addEventListener('click', (e) => {
       const c = e.target.closest('.cell');
