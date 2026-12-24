@@ -19,6 +19,7 @@
   --hint-strong: #2f9e5a;
   --win: #fff3c4;
   --pattern: #ffe08a;
+  --pic-given: #e3e7f0;
   --danger: #c92a3f;
   --radius: 12px;
   color-scheme: light;
@@ -28,14 +29,14 @@
     --bg: #11141c; --surface: #1a1f2b; --surface-2: #232a39; --text: #e7eaf3; --muted: #97a0b6;
     --line: #3a4357; --line-strong: #aab3c8; --accent: #7c95ff; --accent-soft: #28335a; --accent-text: #0e1220;
     --peer: #202737; --same: #34437a; --given: #e7eaf3; --entry: #9db0ff; --wrong: #ff7086; --wrong-bg: #4a1f29;
-    --hint: #1d3a2a; --hint-strong: #4fd18a; --win: #3d3613; --pattern: #6b5714; --danger: #ff7086; color-scheme: dark;
+    --hint: #1d3a2a; --hint-strong: #4fd18a; --win: #3d3613; --pattern: #6b5714; --pic-given: #2e3648; --danger: #ff7086; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #11141c; --surface: #1a1f2b; --surface-2: #232a39; --text: #e7eaf3; --muted: #97a0b6;
   --line: #3a4357; --line-strong: #aab3c8; --accent: #7c95ff; --accent-soft: #28335a; --accent-text: #0e1220;
   --peer: #202737; --same: #34437a; --given: #e7eaf3; --entry: #9db0ff; --wrong: #ff7086; --wrong-bg: #4a1f29;
-  --hint: #1d3a2a; --hint-strong: #4fd18a; --win: #3d3613; --pattern: #6b5714; --danger: #ff7086; color-scheme: dark;
+  --hint: #1d3a2a; --hint-strong: #4fd18a; --win: #3d3613; --pattern: #6b5714; --pic-given: #2e3648; --danger: #ff7086; color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -116,6 +117,13 @@ body[data-screen="game"] main { max-width: 1240px; padding-bottom: 16px; }
   background: var(--surface); border: 2px solid var(--line); border-radius: 18px; font-size: 1.05rem; }
 .settings label { display: flex; align-items: center; gap: 12px; min-height: 2.5rem; cursor: pointer; }
 .settings input { width: 28px; height: 28px; accent-color: var(--accent); flex: none; }
+
+.theme-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.theme-row button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; min-height: 5rem; border-radius: 18px; font-size: 1.1rem; }
+.th-icon { font-size: 1.45rem; line-height: 1.2; white-space: nowrap; }
+.theme-row button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); --e: var(--accent); }
+@media (max-width: 360px) { .th-icon { font-size: 1.1rem; } }
+.theme-note { margin: 10px 2px 0; font-size: 0.95rem; }
 
 /* ---------- 단계 선택 ---------- */
 .screen > p.muted { font-size: 1.05rem; }
@@ -207,6 +215,14 @@ body[data-screen="game"] main { max-width: none; padding: 0; }
 .cell.bR { border-right: 3px solid var(--line-strong); }
 .cell.bB { border-bottom: 3px solid var(--line-strong); }
 .cell.given { color: var(--given); font-weight: 800; }
+/* 그림 스도쿠: 글자색으로 구분할 수 없으니 처음부터 있던 칸은 바탕색으로, 틀린 칸은 빨간 테두리로 알려 준다 */
+:where(.board.pic) .cell.given { background: var(--pic-given); }
+.board.pic .cell { font-size: calc(var(--cell) * 0.6); }
+.board.pic .cell.wrong { box-shadow: inset 0 0 0 4px var(--wrong); }
+.board.pic .v, .board.pic .notes i { line-height: 1; }
+.board.pic .notes { font-size: calc(var(--cell) / var(--nc) * 0.58); }
+#game .pad.pic .num { font-size: calc(var(--u) * 1.5); }
+#game .pad.pic .num small { background: var(--surface); border-radius: 99px; padding: 0 0.3em; line-height: 1.25; }
 .cell.peer { background: var(--peer); }
 .cell.same { background: var(--same); }
 .cell.hint-region { background: var(--hint); }

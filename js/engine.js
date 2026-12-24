@@ -12,10 +12,28 @@
                 8: [2, 4], 9: [3, 3], 10: [2, 5], 11: [1, 11], 12: [3, 4],
                 13: [1, 13], 14: [2, 7], 15: [3, 5], 16: [4, 4] };
 
-  const sym = (v) => (v <= 9 ? String(v) : 'ABCDEFG'[v - 10]);   // 10~16 = A~G
+  /* 그림 스도쿠: 문제·풀이·저장은 모두 숫자 그대로이고, 화면에 보이는 글자와 힌트 문장만 그림으로 바꾼다.
+   * iga: 그림 이름 읽는 소리에 맞춘 조사(사과가, 바나나가, 포도가, 귤이 …). 색과 모양이 모두 다른 것끼리 골랐다. */
+  const PICTURES = {
+    fruit: { icons: ['🍎', '🍌', '🍇', '🍊', '🍉', '🍍'], iga: ['가', '가', '가', '이', '이', '이'] },       // 사과 바나나 포도 귤 수박 파인애플
+    animal: { icons: ['🐶', '🐸', '🐷', '🐼', '🐥', '🐰'], iga: ['가', '가', '가', '가', '가', '가'] },      // 강아지 개구리 돼지 판다 병아리 토끼
+  };
+  const PICTURE_MAX = 6;             // 이보다 큰 판은 칸이 작아 그림(특히 메모)을 알아보기 어려우므로 숫자로 보여 준다
+  let pics = null;
+  /* theme: 'num' | 'fruit' | 'animal'. 그림으로 보여 주게 되면 true */
+  function setTheme(theme, N) {
+    pics = (N <= PICTURE_MAX && Object.prototype.hasOwnProperty.call(PICTURES, theme)) ? PICTURES[theme] : null;
+    return !!pics;
+  }
+  const PIC_WORD = { '가': '이', '를': '을', '는': '은', '예요': '이에요', '로': '으로', '와': '과' };
+  /* 그림 스도쿠일 때 문장의 "숫자"를 "그림"으로(뒤의 조사도 함께) */
+  const word = (t) => (pics ? t.replace(/숫자(예요|가|를|는|로|와)?/g, (_, j) => '그림' + (j ? PIC_WORD[j] : '')).replace('🔢', '🎨') : t);
+
+  const sym = (v) => (pics ? pics.icons[v - 1] : v <= 9 ? String(v) : 'ABCDEFG'[v - 10]);   // 10~16 = A~G
   // 숫자 읽는 소리에 맞춘 조사: 1(일)이, 2(이)가, 3(삼)이 … A(에이)·B·C·D·E·F(에프)·G(지)가
   const IGA = { 1: '이', 2: '가', 3: '이', 4: '가', 5: '가', 6: '이', 7: '이', 8: '이', 9: '가', 10: '가', 11: '가', 12: '가', 13: '가', 14: '가', 15: '가', 16: '가' };
-  const iga = (v) => sym(v) + IGA[v];
+  const igaOf = (v) => (pics ? pics.iga[v - 1] : IGA[v]);
+  const iga = (v) => sym(v) + igaOf(v);
   const range = (n) => Array.from({ length: n }, (_, i) => i);
   const pc = (x) => { let c = 0; while (x) { x &= x - 1; c++; } return c; };
 
@@ -315,6 +333,11 @@
    * type: error(틀린 칸) | naked(하나만 남은 칸) | hidden(유일한 자리) | elim(후보 지우기) | reveal(설명할 기법 없음) | null(완성)
    * pattern: 후보 지우기의 근거가 되는 칸(2단계부터 따로 표시) */
   function findHint(values, solution, N) {
+    const h = hintOf(values, solution, N);
+    if (h) for (const k of ['text1', 'text2', 'text3']) h[k] = word(h[k]);
+    return h;
+  }
+  function hintOf(values, solution, N) {
     const g = geometry(N);
     const a = Int8Array.from(values);
     const wrong = [];
@@ -403,7 +426,7 @@
       text1, text2, text3: `${why}${e.tech === 'hpair' ? '를' : EUL(e.vals)} 지우면, ${end}` };
   }
   // 마지막 숫자 읽는 소리에 맞춘 을/를 (이/가와 받침 규칙이 같다)
-  const EUL = (vals) => (IGA[vals[vals.length - 1]] === '이' ? '을' : '를');
+  const EUL = (vals) => (igaOf(vals[vals.length - 1]) === '이' ? '을' : '를');
 
-  root.SudokuEngine = { BOX, geometry, makeSolution, countSolutions, logicSolve, gradeOf, findElimination, generate, findHint, sym, iga, randInt, shuffle };
+  root.SudokuEngine = { BOX, geometry, makeSolution, countSolutions, logicSolve, gradeOf, findElimination, generate, findHint, sym, iga, word, setTheme, PICTURE_MAX, randInt, shuffle };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

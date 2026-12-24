@@ -43,7 +43,7 @@
   }
   const blankData = () => ({
     saves: {}, progress: {},
-    settings: { unlockAll: false, showMistakes: true, autoCands: false, seenGuide: false, fullscreen: true, sound: true, motion: true },
+    settings: { unlockAll: false, showMistakes: true, autoCands: false, seenGuide: false, fullscreen: true, sound: true, motion: true, theme: 'num' },
   });
 
   const S = {
@@ -88,9 +88,17 @@
     for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
     S.screen = id;
     document.body.dataset.screen = id;
+    applyTheme();
     if (id === 'home') renderHome();
     if (id === 'levels') renderLevels();
     window.scrollTo(0, 0);
+  }
+  /* 그림 스도쿠: 게임 화면에서만 그림을 쓴다(게임 방법의 연습판은 숫자) */
+  function applyTheme() {
+    const on = E.setTheme(S.screen === 'game' && S.game ? S.data.settings.theme : 'num', S.game ? S.game.size : 0);
+    if (S.screen !== 'game') return;
+    $('#board').classList.toggle('pic', on);
+    $('#pad').classList.toggle('pic', on);
   }
   let toastT;
   function toast(msg) {
@@ -220,6 +228,7 @@
     $('#optMistakes').checked = st.showMistakes;
     $('#optCands').checked = st.autoCands;
     $('#optFull').checked = st.fullscreen;
+    for (const b of document.querySelectorAll('#themeRow button')) b.setAttribute('aria-pressed', String(b.dataset.theme === st.theme));
     $('#optSound').checked = st.sound;
     $('#optMotion').checked = st.motion;
     $('#optFullRow').hidden = !fsSupported;
@@ -326,9 +335,9 @@
     S.sel = -1; S.undo = []; S.hint = null; S.flash = null; S.notesMode = false;
     saveGame();
     logEvent('start', g);
-    buildBoard();
     if (S.data.settings.fullscreen && touchDevice()) enterFull();
     show('game');
+    buildBoard();
     layoutGame();
     render();
     startTimer();
@@ -461,7 +470,7 @@
       else if (!g.values[sel]) msg = '🔢 이 칸에 들어갈 숫자를 골라요. 막히면 💡 힌트!';
       else if (st.showMistakes && g.values[sel] !== g.solution[sel]) msg = '앗! 이 숫자는 여기가 아니에요. ⌫ 로 지우고 다시 생각해 봐요.';
       else msg = '다른 숫자로 바꾸려면 숫자를 누르고, 지우려면 ⌫ 를 눌러요.';
-      $('#hintText').textContent = msg;
+      $('#hintText').textContent = E.word(msg);
       setTool('#btnHint', '💡', '힌트');
     }
   }
@@ -789,7 +798,7 @@
     g.touched = true;
     g.checks++;
     Fx.play(wrong.length ? 'bad' : 'good');
-    if (!wrong.length) { toast('지금까지 틀린 숫자가 없어요! 👍'); saveGame(); return; }
+    if (!wrong.length) { toast(E.word('지금까지 틀린 숫자가 없어요! 👍')); saveGame(); return; }
     S.flash = wrong;
     render();
     toast(`틀린 칸이 ${wrong.length}개 있어요`);
@@ -885,6 +894,12 @@
     $('#optMistakes').onchange = (e) => { S.data.settings.showMistakes = e.target.checked; persist(); };
     $('#optCands').onchange = (e) => { S.data.settings.autoCands = e.target.checked; persist(); };
     $('#optFull').onchange = (e) => { S.data.settings.fullscreen = e.target.checked; persist(); };
+    $('#themeRow').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      S.data.settings.theme = b.dataset.theme;
+      persist(); renderHome(); Fx.play('good');
+    });
     const setSound = (on) => { S.data.settings.sound = on; persist(); syncFx(); Fx.play('good'); };
     $('#optSound').onchange = (e) => setSound(e.target.checked);
     $('#btnSound').onclick = () => { setSound(!S.data.settings.sound); toast(S.data.settings.sound ? '효과음을 켰어요' : '효과음을 껐어요'); };
@@ -926,7 +941,7 @@
     $('#btnSave').onclick = () => { S.game.touched = true; toast(saveGame() ? '저장했어요' : '⚠️ 저장하지 못했어요. 저장 공간을 확인해 주세요.'); };
     $('#exitGame').onclick = exitGame;
     $('#btnRestart').onclick = async () => {
-      const ok = await ask('이 문제 처음부터', '지금까지 쓴 숫자와 메모, 시간이 지워지고 같은 문제를 처음부터 풀어요.',
+      const ok = await ask('이 문제 처음부터', E.word('지금까지 쓴 숫자와 메모, 시간이 지워지고 같은 문제를 처음부터 풀어요.'),
         [{ label: '취소', value: false, cls: 'ghost' }, { label: '처음부터', value: true, cls: 'primary' }]);
       if (ok) startGame(Object.assign(resetGame(S.game), { touched: true }));     // 지우겠다고 확인했으므로 바로 저장
     };

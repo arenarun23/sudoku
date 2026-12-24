@@ -70,6 +70,14 @@ document.addEventListener('touchstart',function(){},{passive:true});
         </button>
       </div>
 
+      <h2 class="sec-title">무엇으로 풀까요?</h2>
+      <div class="theme-row" id="themeRow">
+        <button type="button" data-theme="num" aria-pressed="true"><span class="th-icon" aria-hidden="true">1 2 3</span><span>숫자</span></button>
+        <button type="button" data-theme="fruit" aria-pressed="false"><span class="th-icon" aria-hidden="true">🍎🍌🍇</span><span>과일</span></button>
+        <button type="button" data-theme="animal" aria-pressed="false"><span class="th-icon" aria-hidden="true">🐶🐸🐷</span><span>동물</span></button>
+      </div>
+      <p class="muted theme-note">그림은 2×2부터 6×6까지 나와요. 7×7부터는 숫자로 풀어요.</p>
+
       <h2 class="sec-title">설정</h2>
       <div class="settings">
         <label><input type="checkbox" id="optUnlock"> 모든 단계 열기 <small>(선생님용)</small></label>
@@ -156,7 +164,8 @@ document.addEventListener('touchstart',function(){},{passive:true});
           <figure><div class="board mini" id="gRuleBox"></div><figcaption><b>③ 굵은 선 상자</b> 안에도<br>1, 2, 3, 4가 한 번씩</figcaption></figure>
         </div>
         <p class="g-note">💡 판이 크면 숫자도 많아져요. 6×6 판은 1~6, 9×9 판은 1~9를 써요. 10부터 16까지는 <b>A, B, C, D, E, F, G</b>로 써요.<br>
-          2×2, 3×3, 5×5처럼 <b>굵은 상자가 없는 판</b>은 가로줄·세로줄만 지키면 돼요.</p>
+          2×2, 3×3, 5×5처럼 <b>굵은 상자가 없는 판</b>은 가로줄·세로줄만 지키면 돼요.<br>
+          처음 화면에서 <b>과일🍎</b>이나 <b>동물🐶</b>을 고르면 숫자 대신 그림으로 풀 수 있어요. 약속은 똑같아요!</p>
       </article>
 
       <article class="g-card">
